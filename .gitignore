@@ -1,0 +1,11 @@
+# Ignore the Python environment
+venv/
+__pycache__/
+*.pyc
+
+# Ignore large data files (if you have raw audio)
+*.wav
+*.mp3
+
+# Ignore the models if you ever download GGUF files directly
+*.gguf
