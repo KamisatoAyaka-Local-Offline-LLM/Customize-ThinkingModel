@@ -22,6 +22,7 @@ class ToolCall:
     id: str
     name: str
     arguments: Dict[str, Any] = field(default_factory=dict)
+    raw: Optional[Dict[str, Any]] = None  # provider-native tool_call object
 
 
 @dataclass
@@ -97,7 +98,10 @@ class OnlineProvider(LLMProvider):
                     args = json.loads(tc.function.arguments or "{}")
                 except json.JSONDecodeError:
                     args = {"_raw": tc.function.arguments}
-                tool_calls.append(ToolCall(id=tc.id, name=tc.function.name, arguments=args))
+                tool_calls.append(ToolCall(
+                    id=tc.id, name=tc.function.name, arguments=args,
+                    raw=tc.model_dump() if hasattr(tc, "model_dump") else dict(tc),
+                ))
             return LLMResponse(content=choice.content or "", tool_calls=tool_calls, raw=resp)
         except Exception as exc:  # network / auth / rate limit
             self._last_error = f"{type(exc).__name__}: {exc}"

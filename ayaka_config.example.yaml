@@ -1,0 +1,9 @@
+# Copy to ayaka_config.yaml (gitignored) or use .env — see .env.example
+provider: online          # online | ollama | mock
+online_base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+online_model: gemini-3.8-flash
+ollama_model: qwen2.5:7b
+stm_window: 20
+ltm_top_k: 5
+vtuber_enabled: false
+hub_port: 8900

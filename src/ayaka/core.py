@@ -129,12 +129,27 @@ class AyakaCore:
 
     @staticmethod
     def _assistant_tool_message(resp: LLMResponse) -> dict:
-        # normalized OpenAI-style assistant message containing tool calls
+        # Prefer provider-native tool_call objects (e.g. Gemini's
+        # thought_signature must round-trip verbatim); fall back to the
+        # normalized OpenAI-style shape.
+        native = None
+        raw_msg = getattr(getattr(resp, "raw", None), "choices", None)
+        if raw_msg:
+            try:
+                native = raw_msg[0].message.model_dump(exclude_none=True)
+            except Exception:
+                native = None
+        if native is not None and native.get("tool_calls"):
+            msg = {"role": "assistant"}
+            if native.get("content"):
+                msg["content"] = native["content"]
+            msg["tool_calls"] = native["tool_calls"]
+            return msg
         return {
             "role": "assistant",
             "content": resp.content or "",
             "tool_calls": [
-                {
+                tc.raw if tc.raw is not None else {
                     "id": tc.id,
                     "type": "function",
                     "function": {"name": tc.name, "arguments": json.dumps(tc.arguments, ensure_ascii=False)},
