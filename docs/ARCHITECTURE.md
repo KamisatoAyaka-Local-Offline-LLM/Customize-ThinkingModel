@@ -2,6 +2,9 @@
 
 > This file documents the architecture of the "Ayaka Core" thinking model.
 > Confirmed decisions are marked ✅ in section 6.
+>
+> Vtuber interactivity roadmap (informed by moeru-ai/airi):
+> **[VTUBER_INTERACTION.md](VTUBER_INTERACTION.md)**
 
 ---
 
