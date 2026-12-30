@@ -17,6 +17,10 @@ import asyncio
 import logging
 from typing import Optional
 
+from fastapi import FastAPI, WebSocket
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
 from ..config import Config
 from ..core import AyakaCore
 from ..events import ExpressionEvent, PerceptionEvent
@@ -24,10 +28,13 @@ from ..events import ExpressionEvent, PerceptionEvent
 log = logging.getLogger(__name__)
 
 
+class ChatRequest(BaseModel):
+    text: str
+    source: str = "api"
+
+
 def create_app(config: Optional[Config] = None, core: Optional[AyakaCore] = None):
-    from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-    from fastapi.middleware.cors import CORSMiddleware
-    from pydantic import BaseModel
+    from fastapi import WebSocketDisconnect
 
     config = config or Config()
     core = core or AyakaCore(config)
@@ -37,10 +44,6 @@ def create_app(config: Optional[Config] = None, core: Optional[AyakaCore] = None
     )
     app.state.core = core
     app.state.config = config
-
-    class ChatRequest(BaseModel):
-        text: str
-        source: str = "api"
 
     @app.on_event("startup")
     async def startup() -> None:
