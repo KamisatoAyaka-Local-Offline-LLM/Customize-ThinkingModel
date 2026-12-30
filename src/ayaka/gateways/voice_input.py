@@ -34,6 +34,7 @@ class VoiceInput:
     def __init__(self, core: AyakaCore) -> None:
         self.core = core
         self._engine: Optional[str] = None
+        self._whisper_model = None  # loaded once, reused
         self._detect_engine()
         self._running = False
 
@@ -49,12 +50,26 @@ class VoiceInput:
 
     # --- transcription ---
 
-    def transcribe(self, path: Path, lang: Optional[str] = None) -> str:
-        if self._engine == "whisper":
+    def _get_whisper(self):
+        if self._whisper_model is None:
             from faster_whisper import WhisperModel
 
-            model = WhisperModel("small", device="cpu", compute_type="int8")
-            segments, _ = model.transcribe(str(path), language=lang or None)
+            self._whisper_model = WhisperModel("small", device="cpu", compute_type="int8")
+        return self._whisper_model
+
+    def transcribe(self, path: Path, lang: Optional[str] = None) -> str:
+        if self._engine == "whisper":
+            # PyAV (av>=15) breaks faster-whisper's file decode on this
+            # Python; feed 16 kHz float32 numpy audio directly instead.
+            import wave
+
+            import numpy as np
+
+            with wave.open(str(path), "rb") as wf:
+                pcm = wf.readframes(wf.getnframes())
+                audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+            segments, _ = self._get_whisper().transcribe(
+                audio, language=lang or None, beam_size=1)
             return " ".join(s.text.strip() for s in segments).strip()
         if self._engine == "vosk":
             import json
@@ -127,11 +142,15 @@ class VoiceInput:
         if len(pcm) < SAMPLE_RATE * 8 * 4 / 10:  # < ~0.8s of audio
             return
         tmp = Path(tempfile.gettempdir()) / "ayaka_stt.wav"
+        import numpy as np
+
+        audio = np.frombuffer(pcm, dtype=np.float32)
+        pcm16 = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
         with wave.open(str(tmp), "wb") as wf:
             wf.setnchannels(1)
-            wf.setsampwidth(4)
+            wf.setsampwidth(2)
             wf.setframerate(SAMPLE_RATE)
-            wf.writeframes(pcm)
+            wf.writeframes(pcm16.tobytes())
         try:
             text = await asyncio.get_running_loop().run_in_executor(
                 None, self.transcribe, tmp

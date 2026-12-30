@@ -89,8 +89,8 @@ class Live2DBody:
     def _ensure_page(self) -> None:
         self._page_dir.mkdir(parents=True, exist_ok=True)
         page = self._page_dir / "index.html"
-        if not page.exists():
-            page.write_text(STAGE_HTML, encoding="utf-8")
+        # always rewrite: the stage HTML evolves with the source
+        page.write_text(STAGE_HTML, encoding="utf-8")
 
     def _serve(self, core) -> Optional[str]:
         """Mount static routes for the stage + model on the hub app."""
@@ -106,6 +106,8 @@ class Live2DBody:
             model_root = str(self.model_dir.parent)
             if not any(getattr(r, "path", "") == "/live2d" for r in app.routes):
                 app.mount("/live2d", StaticFiles(directory=model_root), name="live2d")
+            if not any(getattr(r, "path", "") == "/live2d-runtime" for r in app.routes):
+                app.mount("/live2d-runtime", StaticFiles(directory=str(self._page_dir)), name="live2d-runtime")
             if not any(getattr(r, "path", "") == "/stage" for r in app.routes):
                 @app.get("/stage", include_in_schema=False)
                 async def stage() -> FileResponse:
@@ -137,9 +139,9 @@ STAGE_HTML = """<!DOCTYPE html>
     background: #4c7ec9; color: white; font: 14px "Segoe UI", sans-serif; }
   #status { position: fixed; top: 10px; left: 12px; color: #7a84a8; font: 12px "Segoe UI"; }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/pixi.js@6/dist/browser/pixi.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/dylanNew/live2d/webgl/Live2D/lib/live2d.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/index.min.js"></script>
+<script src="/live2d-runtime/live2dcubismcore.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -158,11 +160,23 @@ STAGE_HTML = """<!DOCTYPE html>
   const wsUrl = params.get("ws") || (location.protocol === "https:" ? "wss://" : "ws://")
     + location.host + "/ws";
 
+  if (!window.PIXI || !PIXI.live2d) {
+    document.getElementById("status").textContent =
+      "failed to load pixi/live2d scripts (check internet)";
+    return;
+  }
   const app = new PIXI.Application({ resizeTo: window,
     backgroundAlpha: 0, antialias: true });
   document.getElementById("app").appendChild(app.view);
 
-  const model = await PIXI.live2d.Live2DModel.from(modelUrl, { autoInteract: true });
+  let model;
+  try {
+    model = await PIXI.live2d.Live2DModel.from(modelUrl, { autoInteract: true });
+  } catch (e) {
+    document.getElementById("status").textContent = "model load failed: " + e;
+    console.error(e);
+    return;
+  }
   model.anchor.set(0.5, 0.5);
   const scale = Math.min(innerWidth / model.internalModel.originalWidth,
                          innerHeight / model.internalModel.originalHeight) * 0.95;
@@ -212,7 +226,9 @@ STAGE_HTML = """<!DOCTYPE html>
     }, 40);
   }
 
-  const ws = new WebSocket(wsUrl + location.search.includes("api_key") ? "" : "");
+  const key = params.get("api_key");
+  const wsUrlFinal = key ? wsUrl + "?api_key=" + encodeURIComponent(key) : wsUrl;
+  const ws = new WebSocket(wsUrlFinal);
   ws.onopen = () => document.getElementById("status").textContent = "";
   ws.onerror = () => document.getElementById("status").textContent = "ws error";
   ws.onmessage = (ev) => {
