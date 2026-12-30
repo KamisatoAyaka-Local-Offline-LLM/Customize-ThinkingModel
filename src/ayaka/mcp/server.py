@@ -98,6 +98,87 @@ def create_mcp_server(core: Optional[AyakaCore] = None,
         core.persist()
         return json.dumps({"stored": stored}, ensure_ascii=False)
 
+    # --- gaming / computer-use capabilities, shared with the reasoning loop ---
+    # (typed signatures; MCPServer derives schemas from them via pydantic)
+
+    from ..tools import run_computer_tool, run_game_tool
+
+    async def _json_result(coro) -> str:
+        result = await coro
+        return json.dumps(result, ensure_ascii=False)
+
+    @server.tool(name="game.status",
+                 description="List windows that look like running games (titles + process ids).")
+    async def game_status() -> str:
+        """List running game-like windows."""
+        return await _json_result(run_game_tool("game.status", {}))
+
+    @server.tool(name="game.press",
+                 description="Press a key or chord (e.g. 'w', 'space', 'ctrl+d') in a game window.")
+    async def game_press(keys: str, window: str = "", repeat: int = 1) -> str:
+        """Press keys in a game window."""
+        return await _json_result(run_game_tool("game.press", {
+            "keys": keys, "window": window or None, "repeat": repeat}))
+
+    @server.tool(name="game.click",
+                 description="Click at a position inside a game window.")
+    async def game_click(x: int, y: int, button: str = "left", window: str = "") -> str:
+        """Click inside a game window."""
+        return await _json_result(run_game_tool("game.click", {
+            "x": x, "y": y, "button": button, "window": window or None}))
+
+    @server.tool(name="game.screenshot",
+                 description="Capture a game window screenshot for vision input.")
+    async def game_screenshot(window: str = "") -> str:
+        """Screenshot a game window."""
+        return await _json_result(run_game_tool("game.screenshot", {"window": window or None}))
+
+    @server.tool(name="computer.status",
+                 description="List open application windows (title + pid).")
+    async def computer_status() -> str:
+        """List open application windows."""
+        return await _json_result(run_computer_tool("computer.status", {}))
+
+    @server.tool(name="computer.app",
+                 description="Launch or focus an application, e.g. 'notepad', 'chrome'.")
+    async def computer_app(name: str) -> str:
+        """Launch or focus an application."""
+        return await _json_result(run_computer_tool("computer.app", {"name": name}))
+
+    @server.tool(name="computer.type",
+                 description="Type text into the currently focused window.")
+    async def computer_type(text: str) -> str:
+        """Type text into the focused window."""
+        return await _json_result(run_computer_tool("computer.type", {"text": text}))
+
+    @server.tool(name="computer.key",
+                 description="Press a key or chord, e.g. 'enter', 'ctrl+v', 'win'.")
+    async def computer_key(keys: str) -> str:
+        """Press a key or chord."""
+        return await _json_result(run_computer_tool("computer.key", {"keys": keys}))
+
+    @server.tool(name="computer.click",
+                 description="Click an absolute screen position.")
+    async def computer_click(x: int, y: int, button: str = "left") -> str:
+        """Click an absolute screen position."""
+        return await _json_result(run_computer_tool("computer.click", {
+            "x": x, "y": y, "button": button}))
+
+    @server.tool(name="computer.clipboard",
+                 description="Read or write the clipboard.")
+    async def computer_clipboard(action: str, text: str = "") -> str:
+        """Read ('read') or write ('write') the clipboard."""
+        args = {"action": action}
+        if text:
+            args["text"] = text
+        return await _json_result(run_computer_tool("computer.clipboard", args))
+
+    @server.tool(name="computer.screenshot",
+                 description="Capture the screen for vision input.")
+    async def computer_screenshot() -> str:
+        """Screenshot the screen."""
+        return await _json_result(run_computer_tool("computer.screenshot", {}))
+
     # keep a reference so callers/tests can reach the core
     server.state = core  # type: ignore[attr-defined]
     return server

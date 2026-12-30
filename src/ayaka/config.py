@@ -48,6 +48,10 @@ class Config:
     vtuber_enabled: bool = False  # VTube Studio body (ws://127.0.0.1:8001)
     vtuber_url: str = "ws://127.0.0.1:8001"
 
+    # --- external tools available to the reasoning loop ---
+    enable_game_tools: bool = True        # game.press/click/screenshot...
+    enable_computer_tools: bool = True    # computer.type/key/click/...
+
     # --- hub ---
     hub_host: str = "127.0.0.1"
     hub_port: int = 8900

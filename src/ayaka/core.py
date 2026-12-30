@@ -26,6 +26,7 @@ from .events import ExpressionEvent, PerceptionEvent
 from .memory import LongTermMemory, PersonaRAG, ShortTermMemory
 from .persona import Mood, Persona, memory_tool_specs
 from .reasoning import LLMProvider, LLMResponse, get_provider
+from .tools import COMPUTER_TOOLS, GAME_TOOLS, run_computer_tool, run_game_tool
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +76,7 @@ class AyakaCore:
         messages: List[dict] = [{"role": "system", "content": system_prompt}]
         messages.extend(self.stm.as_messages())
 
-        tools = memory_tool_specs()
+        tools = self._tool_specs()
         final_text = ""
         for _ in range(MAX_TOOL_ROUNDS):
             resp = await self.provider.chat(messages, tools=tools)
@@ -89,7 +90,7 @@ class AyakaCore:
             # tool-call round: append assistant tool_calls message, run tools
             messages.append(self._assistant_tool_message(resp))
             for call in resp.tool_calls:
-                result = self._execute_memory_tool(call.name, call.arguments)
+                result = await self._execute_tool(call.name, call.arguments)
                 messages.append({
                     "role": "tool",
                     "tool_call_id": call.id,
@@ -108,8 +109,42 @@ class AyakaCore:
         return None
 
     # ------------------------------------------------------------------
-    # tool execution (memory tools; external bodies come via the bus)
+    # tool execution: memory tools (sync) + game/computer tools (async).
+    # This is the core-as-tool-user direction: Ayaka calls external
+    # tools as part of thinking.
     # ------------------------------------------------------------------
+
+    async def _execute_tool(self, name: str, args: dict) -> dict:
+        if name.startswith("game."):
+            return await run_game_tool(name, args)
+        if name.startswith("computer."):
+            return await run_computer_tool(name, args)
+        return self._execute_memory_tool(name, args)
+
+    def _tool_specs(self) -> List[dict]:
+        """OpenAI-style tool specs: memory tools + game + computer use."""
+        specs = memory_tool_specs()
+        if self.config.enable_game_tools:
+            for t in GAME_TOOLS:
+                specs.append({
+                    "type": "function",
+                    "function": {
+                        "name": t["name"],
+                        "description": t["description"],
+                        "parameters": t["parameters"],
+                    },
+                })
+        if self.config.enable_computer_tools:
+            for t in COMPUTER_TOOLS:
+                specs.append({
+                    "type": "function",
+                    "function": {
+                        "name": t["name"],
+                        "description": t["description"],
+                        "parameters": t["parameters"],
+                    },
+                })
+        return specs
 
     def _execute_memory_tool(self, name: str, args: dict) -> dict:
         try:

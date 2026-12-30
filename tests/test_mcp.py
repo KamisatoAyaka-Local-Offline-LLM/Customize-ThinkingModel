@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from ayaka.config import Config
 from ayaka.core import AyakaCore
 from ayaka.event_bus import EventBus
+from ayaka.events import PerceptionEvent
 from ayaka.mcp.server import create_mcp_server
 from ayaka.reasoning.provider import LLMResponse, MockProvider
 
@@ -29,8 +30,13 @@ async def test_list_tools(tmp_config):
     server = create_mcp_server(_core(tmp_config))
     tools = await server.list_tools()
     names = {t.name for t in tools}
+    # core tools + game + computer-use tools
     assert {"ayaka.chat", "ayaka.remember", "ayaka.recall",
-            "ayaka.set_fact", "ayaka.health", "ayaka.consolidate"} == names
+            "ayaka.set_fact", "ayaka.health", "ayaka.consolidate"} <= names
+    assert {"game.status", "game.press", "game.click", "game.screenshot"} <= names
+    assert {"computer.status", "computer.app", "computer.type", "computer.key",
+            "computer.click", "computer.clipboard", "computer.screenshot"} <= names
+    assert len(names) == 17
 
 
 @pytest.mark.asyncio
@@ -154,3 +160,81 @@ async def test_vtuber_body_drives_fake_vts(tmp_config, tmp_path):
     assert "TextStartRequest" in types
     hotkey = next((m for m in received if m["messageType"] == "HotkeyTriggerRequest"), None)
     assert hotkey and hotkey["data"]["hotkeyID"] == "AyakaExcited"
+
+
+# ----------------------------------------------------------------------
+# game / computer tool dispatch + core-as-tool-user loop
+# ----------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_game_and_computer_tool_dispatch(tmp_config):
+    from ayaka.tools import run_computer_tool, run_game_tool
+
+    r = await run_game_tool("game.status", {})
+    assert r["ok"] is True and isinstance(r["windows"], list)
+
+    r = await run_game_tool("game.nope", {})
+    assert r["ok"] is False and "unknown game tool" in r["error"]
+
+    r = await run_computer_tool("computer.nope", {})
+    assert r["ok"] is False and "unknown computer tool" in r["error"]
+
+    # targeting a nonexistent window fails cleanly (no exception)
+    r = await run_game_tool("game.press", {"keys": "w", "window": "definitely-not-a-window-xyz"})
+    assert r["ok"] is False
+
+
+@pytest.mark.asyncio
+async def test_core_routes_game_tool_calls(tmp_config):
+    """The reasoning loop must dispatch game./computer. tool calls to the
+    external tool layer, not just memory tools."""
+    from ayaka.reasoning.provider import ToolCall
+
+    seen: dict = {}
+
+    import ayaka.tools as tools_mod
+
+    async def fake_game(name, args):
+        seen["game"] = (name, args)
+        return {"ok": True, "fake": True}
+
+    orig = tools_mod.run_game_tool
+    tools_mod.run_game_tool = fake_game
+    # core.py imported the symbol directly; patch there too
+    import ayaka.core as core_mod
+    core_mod.run_game_tool = fake_game
+
+    try:
+        def script(messages):
+            if any(m.get("role") == "tool" for m in messages):
+                return LLMResponse(content="I checked your games.")
+            return LLMResponse(content="", tool_calls=[ToolCall(
+                id="g1", name="game.status", arguments={})])
+
+        core = AyakaCore(tmp_config, bus=EventBus(),
+                         provider=MockProvider(tmp_config, script=script))
+        await core.start()
+        result = await core.perceive(
+            PerceptionEvent(type="text", content="check my games", source="test"))
+        await core.bus.stop()
+        assert result is not None and "checked" in result.content
+        assert seen.get("game", (None,))[0] == "game.status"
+    finally:
+        tools_mod.run_game_tool = orig
+        core_mod.run_game_tool = orig
+
+
+@pytest.mark.asyncio
+async def test_game_tools_in_llm_tool_specs(tmp_config):
+    """Game/computer tools must be offered to the LLM (tool specs)."""
+    def script(messages):
+        # capture tools via the provider: MockProvider doesn't record them,
+        # so inspect core._tool_specs directly
+        return LLMResponse(content="ok")
+
+    core = AyakaCore(tmp_config, bus=EventBus(),
+                     provider=MockProvider(tmp_config, script=script))
+    specs = core._tool_specs()
+    names = {s["function"]["name"] for s in specs}
+    assert "remember" in names  # memory tools
+    assert "game.press" in names and "computer.type" in names
