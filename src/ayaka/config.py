@@ -51,6 +51,7 @@ class Config:
     # --- external tools available to the reasoning loop ---
     enable_game_tools: bool = True        # game.press/click/screenshot...
     enable_computer_tools: bool = True    # computer.type/key/click/...
+    video_enabled: bool = False           # render speech events to mp4 clips
 
     # --- hub ---
     hub_host: str = "127.0.0.1"

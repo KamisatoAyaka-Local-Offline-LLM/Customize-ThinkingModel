@@ -55,6 +55,7 @@ async def run_mode(mode: str) -> None:
             core, enable_tts=config.tts_enabled,
             enable_avatar=config.avatar_enabled,
             enable_vtuber=config.vtuber_enabled,
+            enable_video=config.video_enabled,
         )
         from .gateways.hub_api import create_app
 
