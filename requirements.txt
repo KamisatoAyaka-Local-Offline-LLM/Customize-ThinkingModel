@@ -1,0 +1,11 @@
+# --- Phase 1: Core AI & Data Collection ---
+ollama             # Talks to your local LLM (Qwen)
+pandas             # Data structuring for your Ayaka dataset
+requests           # Downloads webpage data (Wiki scraping)
+beautifulsoup4     # Parses the HTML to get the voice lines
+
+# --- Phase 2: Internal Hub & Voice (Upcoming) ---
+# fastapi          # Will be used to create your AI API Hub
+# uvicorn          # The server that runs FastAPI
+# sounddevice      # To listen to your microphone
+# vosk             # Offline Speech-to-Text for Raspberry Pi
