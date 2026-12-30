@@ -80,7 +80,11 @@ Migrating online → local later is just `set AYAKA_PROVIDER=ollama`.
   click, read/write the clipboard, and take screenshots while thinking;
   the same capabilities are exposed over MCP
 
-## Hub API
+## External API — take Ayaka anywhere
+
+Full guide: **[docs/EXTERNAL_API.md](docs/EXTERNAL_API.md)** · example client: `examples/api_client.py`
+Any app (bot, frontend, agent) talks to the hub over HTTP + WebSocket:
+with optional API-key auth, turn ids, and a 'done' terminator on streams.
 
 | Endpoint | Purpose |
 |---|---|
@@ -89,6 +93,9 @@ Migrating online → local later is just `set AYAKA_PROVIDER=ollama`.
 | `GET /health` | provider, memory, mood status |
 | `GET /memories?query=` | inspect long-term memory |
 | `POST /consolidate` | trigger the session "sleep" |
+| `POST /remember`, `POST /set_fact`, `POST /reset` | memory/session control |
+
+Enable auth with `AYAKA_HUB_API_KEYS="key1,key2"`; interactive docs at `/docs`.
 
 ## Testing
 
