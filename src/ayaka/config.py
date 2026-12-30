@@ -56,6 +56,7 @@ class Config:
     # --- hub ---
     hub_host: str = "127.0.0.1"
     hub_port: int = 8900
+    hub_api_keys: str = ""      # comma-separated; empty = no auth (local use)
 
     # --- misc ---
     log_level: str = "INFO"
@@ -130,6 +131,7 @@ def load_config(path: str | None = None) -> Config:
         "AYAKA_DATA_DIR": "data_dir",
         "AYAKA_HUB_HOST": "hub_host",
         "AYAKA_HUB_PORT": ("hub_port", int),
+        "AYAKA_HUB_API_KEYS": "hub_api_keys",
     }
     for env_key, target in env_map.items():
         if env_key not in os.environ:

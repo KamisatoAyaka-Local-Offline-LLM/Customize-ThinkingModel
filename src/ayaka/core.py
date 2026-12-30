@@ -22,7 +22,7 @@ from typing import List, Optional
 
 from .config import Config
 from .event_bus import EventBus
-from .events import ExpressionEvent, PerceptionEvent
+from .events import ExpressionEvent, PerceptionEvent, new_id
 from .memory import LongTermMemory, PersonaRAG, ShortTermMemory
 from .persona import Mood, Persona, memory_tool_specs
 from .reasoning import LLMProvider, LLMResponse, get_provider
@@ -198,23 +198,33 @@ class AyakaCore:
     # ------------------------------------------------------------------
 
     async def _emit_response(self, text: str, perception: PerceptionEvent) -> ExpressionEvent:
-        primary = await self._emit("text", text, channel=perception.source, event=perception)
+        # one turn id groups every event of this response: external
+        # clients use it to correlate text/speech/expression/done
+        turn = new_id("turn")
+        primary = await self._emit("text", text, channel=perception.source,
+                                   event=perception, turn=turn)
         # bodies subscribe to these and render as available
-        speech = await self._emit("speech", text, channel=perception.source, event=perception)
+        speech = await self._emit("speech", text, channel=perception.source,
+                                  event=perception, turn=turn)
         speech.metadata["lang"] = detect_language(text)
         mood = self.persona.mood.to_dict()
         expression = await self._emit(
             "expression", {"derived_from": text, "mood": mood},
-            channel=perception.source, event=perception,
+            channel=perception.source, event=perception, turn=turn,
         )
         # bodies (avatar, vtuber) read the mood from metadata
         expression.metadata["mood"] = mood
+        primary.turn = turn
+        # signals streaming clients that this response is complete
+        await self._emit("done", turn, channel=perception.source,
+                         event=perception, turn=turn)
         return primary
 
     async def _emit(self, kind: str, content, channel: str = "default",
-                    event: Optional[PerceptionEvent] = None) -> ExpressionEvent:
+                    event: Optional[PerceptionEvent] = None,
+                    turn: Optional[str] = None) -> ExpressionEvent:
         exp = ExpressionEvent(
-            kind=kind, content=content, channel=channel,
+            kind=kind, content=content, channel=channel, turn=turn,
             metadata={"perception_id": event.id} if event else {},
         )
         await self.bus.publish(exp)
