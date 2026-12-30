@@ -17,3 +17,9 @@ data/
 # secrets
 .env
 ayaka_config.yaml
+
+# Live2D model assets + TTS model weights (large, non-commercial licenses)
+data/live2d/
+models/
+data/voice_cache/
+data/*.wav

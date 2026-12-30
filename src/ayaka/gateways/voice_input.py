@@ -97,19 +97,22 @@ class VoiceInput:
 
         def on_audio(indata, frames, time_info, status) -> None:
             nonlocal voiced_ms, silent_ms, recording
-            energy = float(abs(indata[:, 0]).mean())
+            # RawInputStream hands us a raw CFFI buffer; convert to ndarray
+            audio = np.frombuffer(indata, dtype=np.float32)
+            energy = float(abs(audio).mean())
             if energy > SPEECH_ENERGY_THRESHOLD:
                 recording = True
                 silent_ms = 0
                 voiced_ms += BLOCK_MS
-                buffer.append(indata.copy())
+                buffer.append(audio.tobytes())
             elif recording:
                 silent_ms += BLOCK_MS
-                buffer.append(indata.copy())
+                buffer.append(audio.tobytes())
                 if silent_ms >= SILENCE_TIMEOUT_MS and voiced_ms > 300:
                     voiced_ms, silent_ms, recording = 0, 0, False
-                    loop.call_soon_threadsafe(asyncio.create_task, self._process_chunk(
-                        b"".join(x.tobytes() for x in buffer)))
+                    loop.call_soon_threadsafe(
+                        asyncio.create_task,
+                        self._process_chunk(b"".join(buffer)))
                     buffer.clear()
                 elif silent_ms >= SILENCE_TIMEOUT_MS * 3:
                     recording = False
