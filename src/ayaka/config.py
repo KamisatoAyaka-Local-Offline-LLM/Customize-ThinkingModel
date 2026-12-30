@@ -28,6 +28,7 @@ class Config:
     # Local Ollama backend
     ollama_host: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b"
+    ollama_keep_alive: str = "30m"   # keep model resident -> no cold-load latency
 
     # --- memory ---
     data_dir: str = "data"
@@ -60,6 +61,9 @@ class Config:
 
     # --- misc ---
     log_level: str = "INFO"
+
+    # --- latency ---
+    streaming: bool = True           # token-level streaming end-to-end
 
     # runtime-derived, not user-facing config
     _source: str = "defaults"
@@ -128,6 +132,7 @@ def load_config(path: str | None = None) -> Config:
         "AYAKA_ONLINE_MODEL": "online_model",
         "AYAKA_OLLAMA_HOST": "ollama_host",
         "AYAKA_OLLAMA_MODEL": "ollama_model",
+        "AYAKA_OLLAMA_KEEP_ALIVE": "ollama_keep_alive",
         "AYAKA_DATA_DIR": "data_dir",
         "AYAKA_HUB_HOST": "hub_host",
         "AYAKA_HUB_PORT": ("hub_port", int),

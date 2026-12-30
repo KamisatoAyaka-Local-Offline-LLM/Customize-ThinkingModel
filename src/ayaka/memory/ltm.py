@@ -121,7 +121,7 @@ class LongTermMemory:
                 embedder = HashingEmbedder()
                 log.info("LTM using hashing embedder fallback")
         self.embedder = embedder
-        self._db = sqlite3.connect(str(self.path))
+        self._db = sqlite3.connect(str(self.path), check_same_thread=False)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
         self._db.commit()

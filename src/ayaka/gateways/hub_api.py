@@ -27,6 +27,7 @@ it for external exposure.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import secrets
 import time
@@ -126,6 +127,36 @@ def create_app(config: Optional[Config] = None, core: Optional[AyakaCore] = None
             "turn": result.turn if result else None,
             "ts": time.time(),
         }
+
+    @app.post("/chat/stream", dependencies=[Depends(require_api_key)], tags=["chat"])
+    async def chat_stream(req: ChatRequest):
+        """Server-Sent Events: text_delta frames as tokens arrive, then the
+        terminal events (text/speech/expression/done) — the low-latency
+        external interface."""
+        from fastapi.responses import StreamingResponse
+
+        async def event_stream():
+            queue: asyncio.Queue = asyncio.Queue()
+
+            async def forward(ev: ExpressionEvent) -> None:
+                await queue.put(ev)
+
+            unsub = core.bus.subscribe(forward, event_type=ExpressionEvent)
+            task = asyncio.create_task(core.perceive(
+                PerceptionEvent(type="text", content=req.text, source=req.source)))
+            try:
+                while True:
+                    ev = await asyncio.wait_for(queue.get(), timeout=120)
+                    yield f"data: {json.dumps({'kind': ev.kind, 'turn': ev.turn, 'content': ev.content, 'metadata': ev.metadata}, ensure_ascii=False)}\n\n"
+                    if ev.kind == "done":
+                        break
+            except asyncio.TimeoutError:
+                yield 'data: {"kind": "error", "content": "timeout"}\n\n'
+            finally:
+                unsub()
+                await task
+
+        return StreamingResponse(event_stream(), media_type="text/event-stream")
 
     @app.websocket("/ws")
     async def ws_chat(ws: WebSocket) -> None:

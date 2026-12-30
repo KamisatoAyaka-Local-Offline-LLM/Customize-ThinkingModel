@@ -67,7 +67,16 @@ class AyakaCore:
 
     async def perceive(self, event: PerceptionEvent) -> Optional[ExpressionEvent]:
         """Process one perception end-to-end; emits expression events on
-        the bus and returns the final text expression (if any)."""
+        the bus and returns the final text expression (if any).
+
+        With config.streaming (default), text tokens stream to the bus as
+        'text_delta' events as they arrive — bodies and clients render the
+        reply incrementally instead of waiting for the full completion."""
+        if getattr(self.config, "streaming", False):
+            return await self._perceive_streaming(event)
+        return await self._perceive_blocking(event)
+
+    async def _perceive_blocking(self, event: PerceptionEvent) -> Optional[ExpressionEvent]:
         query = event.content
 
         self.stm.add("user", query, metadata={"source": event.source, "lang": detect_language(query)})
@@ -107,6 +116,75 @@ class AyakaCore:
             self._maintain_summary(query)
             return await self._emit_response(final_text, event)
         return None
+
+    async def _perceive_streaming(self, event: PerceptionEvent) -> Optional[ExpressionEvent]:
+        from .reasoning.provider import LLMResponse, LLMStreamChunk
+
+        query = event.content
+        self.stm.add("user", query, metadata={"source": event.source, "lang": detect_language(query)})
+
+        system_prompt = self.persona.build_system_prompt(query)
+        messages: List[dict] = [{"role": "system", "content": system_prompt}]
+        messages.extend(self.stm.as_messages())
+        tools = self._tool_specs()
+        # turn id created up-front so streaming deltas carry it too
+        turn = new_id("turn")
+
+        final_text = ""
+        emitted_deltas = 0
+        for _ in range(MAX_TOOL_ROUNDS):
+            got_text = False
+            async for chunk in self.provider.chat_stream(messages, tools=tools):
+                if isinstance(chunk, LLMResponse):
+                    resp = chunk
+                    if self.provider.last_error:
+                        await self._emit("text", "……抱歉，我一时思绪万千，请再对我说一次好吗？",
+                                         channel=event.source, event=event)
+                        return None
+                    break
+                if chunk.text and not chunk.tool_call:
+                    got_text = True
+                    final_text += chunk.text
+                    emitted_deltas += 1
+                    await self._emit("text_delta", chunk.text, channel=event.source,
+                                     event=event, turn=turn)
+            else:
+                resp = None
+            if resp is None and not got_text:
+                # provider yielded nothing usable
+                if self.provider.last_error:
+                    await self._emit("text", "……抱歉，我一时思绪万千，请再对我说一次好吗？",
+                                     channel=event.source, event=event)
+                    return None
+                break
+            if resp is not None and resp.tool_calls:
+                # tool-call round: no streamed text expected; execute tools
+                messages.append(self._assistant_tool_message(resp))
+                for call in resp.tool_calls:
+                    result = await self._execute_tool(call.name, call.arguments)
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps(result, ensure_ascii=False),
+                    })
+                continue
+            # plain streamed answer
+            break
+        else:
+            # exhausted tool rounds; force a plain answer (blocking is fine)
+            messages.append({"role": "system", "content": "Please respond now without further tool calls."})
+            resp = await self.provider.chat(messages, tools=None)
+            final_text = resp.content or "……"
+
+        if not final_text:
+            return None
+        if not emitted_deltas:
+            # nothing streamed (e.g. fallback path) — emit the whole text
+            await self._emit("text_delta", final_text, channel=event.source,
+                             event=event, turn=turn)
+        self.stm.add("assistant", final_text)
+        self._maintain_summary(query)
+        return await self._emit_response(final_text, event, turn=turn)
 
     # ------------------------------------------------------------------
     # tool execution: memory tools (sync) + game/computer tools (async).
@@ -197,10 +275,11 @@ class AyakaCore:
     # expression
     # ------------------------------------------------------------------
 
-    async def _emit_response(self, text: str, perception: PerceptionEvent) -> ExpressionEvent:
+    async def _emit_response(self, text: str, perception: PerceptionEvent,
+                             turn: Optional[str] = None) -> ExpressionEvent:
         # one turn id groups every event of this response: external
         # clients use it to correlate text/speech/expression/done
-        turn = new_id("turn")
+        turn = turn or new_id("turn")
         primary = await self._emit("text", text, channel=perception.source,
                                    event=perception, turn=turn)
         # bodies subscribe to these and render as available
@@ -315,6 +394,24 @@ class AyakaCore:
 
     async def start(self) -> None:
         await self.bus.start()
+        if self.provider.name == "ollama":
+            # preload the model so the first user message isn't cold
+            asyncio.get_event_loop().create_task(self._warm_ollama())
+
+    async def _warm_ollama(self) -> None:
+        try:
+            import ollama
+
+            await ollama.AsyncClient(host=self.config.ollama_host).chat(
+                model=self.config.ollama_model,
+                keep_alive=self.config.ollama_keep_alive,
+                messages=[{"role": "user", "content": "warm"}],
+                options={"num_predict": 1},
+            )
+            log.info("ollama model %s preloaded (resident %s)",
+                     self.config.ollama_model, self.config.ollama_keep_alive)
+        except Exception:
+            log.debug("ollama warm-up skipped", exc_info=True)
 
     async def stop(self) -> None:
         await self.consolidate()
