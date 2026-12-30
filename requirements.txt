@@ -25,3 +25,6 @@ fastembed              # Local ONNX embeddings
 # --- Testing ---
 pytest
 pytest-asyncio
+
+# --- MCP tool ecosystem (Phase 3) ---
+mcp                    # Model Context Protocol server (ayaka.chat etc.)

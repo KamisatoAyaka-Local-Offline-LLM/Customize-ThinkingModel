@@ -25,6 +25,27 @@ The chat loop works with just Ollama; voice modes need `sounddevice` +
 `faster-whisper` (or `vosk`) for input and `edge-tts` (or `pyttsx3`) for
 output. Missing engines degrade silently.
 
+### VTube Studio (vtuber output)
+
+Enable in `ayaka_config.yaml` (`vtuber_enabled: true`, `vtuber_url:
+ws://127.0.0.1:8001`) and run `python -m ayaka full` with VTube Studio
+open. Ayaka drives the model's lips while speaking and triggers
+expression hotkeys (`AyakaSerene`, `AyakaHappy`, …) on mood changes —
+record those hotkeys in VTube Studio and name them accordingly.
+
+### MCP server (external tools drive Ayaka)
+
+Any MCP client (editor, desktop agent, custom tool) can drive the core:
+
+```
+command: python
+args:    -m ayaka.mcp.server
+```
+
+Tools exposed: `ayaka.chat`, `ayaka.remember`, `ayaka.recall`,
+`ayaka.set_fact`, `ayaka.health`, `ayaka.consolidate` — all running
+the full pipeline (memory, persona RAG, mood).
+
 ### Using an online model first
 
 Set environment variables (any OpenAI-compatible endpoint) and flip the
@@ -49,8 +70,11 @@ Migrating online → local later is just `set AYAKA_PROVIDER=ollama`.
   memories, semantic facts, consolidation at session end ("sleep")
 - **Persona RAG** — lore retrieval keeps her in character
 - **Memory tools** — the model itself calls remember/recall/set_fact
-- **Bodies** — text, TTS voice, an interactive avatar window; every
-  output is an event any tool can subscribe to
+- **Bodies** — text, TTS voice, an interactive avatar window, VTube
+  Studio vtuber output (lipsync + mood hotkeys); every output is an
+  event any tool can subscribe to
+- **MCP server** — external tools drive Ayaka over the Model Context
+  Protocol (`python -m ayaka.mcp.server`)
 
 ## Hub API
 
@@ -65,8 +89,10 @@ Migrating online → local later is just `set AYAKA_PROVIDER=ollama`.
 ## Testing
 
 ```bash
-python -m pytest tests/ -q                 # 20 unit/pipeline tests
-cd ../testing-ayaka && python ayaka_flow_test.py   # 9-check e2e flow harness
+python -m pytest tests/ -q                          # 26 unit/pipeline tests
+cd ../testing-ayaka
+python ayaka_flow_test.py                           # 9-check hub/memory flow
+python ayaka_mcp_test.py                            # 9-check MCP + vtuber flow
 ```
 
 ## Status
@@ -74,7 +100,8 @@ cd ../testing-ayaka && python ayaka_flow_test.py   # 9-check e2e flow harness
 - Phase 1 (core AI + data): **core pipeline done**; wiki voice-line
   scraping still to run into `data/lore/`
 - Phase 2 (hub + voice): **done** — FastAPI hub, TTS, STT, avatar
-- Phase 3 (tool ecosystem via MCP): planned — vtuber, gaming,
-  computer-use bodies
+- Phase 3 (tool ecosystem via MCP): **MCP server + VTube Studio vtuber
+  body done**; video/gaming/computer-use bodies and core-as-MCP-client
+  are next
 - Phase 4 (local migration hardening): provider abstraction done and
   exercised daily by tests
