@@ -76,10 +76,21 @@ class FastEmbedEmbedder:
         return list(next(self._model.embed([text])))
 
 
-def _tokenize(text: str) -> Iterable[str]:
+def _tokenize(text: str) -> List[str]:
+    """Word tokens for non-CJK, plus character bigrams for CJK — so
+    '綾華' matches inside '神里綾華と申します' etc."""
     import re
 
-    return re.findall(r"\w+", text.lower(), re.UNICODE)
+    words = re.findall(r"\w+", text.lower(), re.UNICODE)
+    tokens: List[str] = []
+    for w in words:
+        if any("\u4e00" <= ch <= "\u9fff" or "\u3040" <= ch <= "\u30ff" for ch in w):
+            tokens.append(w)
+            if len(w) > 1:
+                tokens.extend(w[i:i + 2] for i in range(len(w) - 1))
+        else:
+            tokens.append(w)
+    return tokens
 
 
 def cosine(a: Sequence[float], b: Sequence[float]) -> float:

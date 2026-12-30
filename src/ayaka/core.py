@@ -150,8 +150,8 @@ class AyakaCore:
     async def _emit_response(self, text: str, perception: PerceptionEvent) -> ExpressionEvent:
         primary = await self._emit("text", text, channel=perception.source, event=perception)
         # bodies subscribe to these and render as available
-        await self._emit("speech", text, channel=perception.source, event=perception,
-                         metadata={"lang": detect_language(text)})
+        speech = await self._emit("speech", text, channel=perception.source, event=perception)
+        speech.metadata["lang"] = detect_language(text)
         await self._emit("expression", {"derived_from": text, "mood": self.persona.mood.to_dict()},
                          channel=perception.source, event=perception)
         return primary
