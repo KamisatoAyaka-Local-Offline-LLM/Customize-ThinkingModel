@@ -1,11 +1,27 @@
 # --- Phase 1: Core AI & Data Collection ---
-ollama             # Talks to your local LLM (Qwen)
-pandas             # Data structuring for your Ayaka dataset
-requests           # Downloads webpage data (Wiki scraping)
-beautifulsoup4     # Parses the HTML to get the voice lines
+ollama                 # Talks to your local LLM (Qwen)
+pandas                 # Data structuring for your Ayaka dataset
+requests               # Downloads webpage data (Wiki scraping)
+beautifulsoup4         # Parses the HTML to get the voice lines
 
-# --- Phase 2: Internal Hub & Voice (Upcoming) ---
-# fastapi          # Will be used to create your AI API Hub
-# uvicorn          # The server that runs FastAPI
-# sounddevice      # To listen to your microphone
-# vosk             # Offline Speech-to-Text for Raspberry Pi
+# --- Phase 2: Internal Hub & Voice (now implemented) ---
+fastapi                # The AI API Hub (REST + WebSocket)
+uvicorn                # The server that runs FastAPI
+pydantic               # Request models
+websockets             # WS client used by the test harness
+httpx                  # Async HTTP client (hub tests)
+
+# --- Voice bodies (TTS out / STT in) ---
+edge-tts               # Cloud-quality TTS (zh/ja/en voices)
+pyttsx3                # Offline TTS fallback (Windows SAPI5)
+sounddevice            # Microphone capture
+numpy                  # Audio energy analysis
+faster-whisper         # Local STT (recommended)
+vosk                   # Local STT (roadmap Phase 2 choice)
+
+# --- Memory embeddings (optional, better recall) ---
+fastembed              # Local ONNX embeddings
+
+# --- Testing ---
+pytest
+pytest-asyncio

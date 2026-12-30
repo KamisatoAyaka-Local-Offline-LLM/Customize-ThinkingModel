@@ -1,7 +1,80 @@
 # Project Ayaka: Offline AI Companion
 
-### Setup Instructions
-1. Install Ollama.
-2. Run `ollama pull qwen2.5:7b` (PC) or `ollama pull qwen2.5:1.5b` (Pi 4).
-3. Install dependencies: `pip install -r requirements.txt`
-4. Run the brain: `python src/ayaka_ai.py`
+A customize thinking model that embodies **Kamisato Ayaka** (Genshin Impact):
+every input flows through one core — memory, persona, reasoning — and every
+output is dispatched to external "bodies" (text, voice, avatar window, and
+later vtuber/gaming/computer-use via MCP/API).
+
+Architecture and roadmap: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**
+
+## Quick start
+
+1. Install Ollama and pull a model:
+   `ollama pull qwen2.5:7b` (PC) or `ollama pull qwen2.5:1.5b` (Pi 4)
+2. Install dependencies: `pip install -r requirements.txt`
+3. Run a mode (from repo root, `src` on the path):
+
+```bash
+python -m ayaka            # terminal chat (default)
+python -m ayaka hub        # FastAPI hub only (REST + WebSocket on :8900)
+python -m ayaka voice      # terminal chat + microphone input
+python -m ayaka full       # hub + avatar window + voice in/out (everything)
+```
+
+The chat loop works with just Ollama; voice modes need `sounddevice` +
+`faster-whisper` (or `vosk`) for input and `edge-tts` (or `pyttsx3`) for
+output. Missing engines degrade silently.
+
+### Using an online model first
+
+Set environment variables (any OpenAI-compatible endpoint) and flip the
+provider — no code changes:
+
+```bash
+set AYAKA_PROVIDER=online
+set AYAKA_ONLINE_BASE_URL=https://open.bigmodel.cn/api/paas/v4
+set AYAKA_ONLINE_API_KEY=your-key
+set AYAKA_ONLINE_MODEL=glm-4-flash
+python -m ayaka
+```
+
+Migrating online → local later is just `set AYAKA_PROVIDER=ollama`.
+
+## What she can do
+
+- **Trilingual persona** — CN (formal/elegant), JP (keigo), EN (warm noble)
+- **Short-term memory** — sliding conversation window with a rolling
+  working summary
+- **Long-term memory** — she remembers you across restarts: episodic
+  memories, semantic facts, consolidation at session end ("sleep")
+- **Persona RAG** — lore retrieval keeps her in character
+- **Memory tools** — the model itself calls remember/recall/set_fact
+- **Bodies** — text, TTS voice, an interactive avatar window; every
+  output is an event any tool can subscribe to
+
+## Hub API
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /chat` | one-shot message → reply |
+| `WS /ws` | streaming chat; pushes all expression events |
+| `GET /health` | provider, memory, mood status |
+| `GET /memories?query=` | inspect long-term memory |
+| `POST /consolidate` | trigger the session "sleep" |
+
+## Testing
+
+```bash
+python -m pytest tests/ -q                 # 20 unit/pipeline tests
+cd ../testing-ayaka && python ayaka_flow_test.py   # 9-check e2e flow harness
+```
+
+## Status
+
+- Phase 1 (core AI + data): **core pipeline done**; wiki voice-line
+  scraping still to run into `data/lore/`
+- Phase 2 (hub + voice): **done** — FastAPI hub, TTS, STT, avatar
+- Phase 3 (tool ecosystem via MCP): planned — vtuber, gaming,
+  computer-use bodies
+- Phase 4 (local migration hardening): provider abstraction done and
+  exercised daily by tests
