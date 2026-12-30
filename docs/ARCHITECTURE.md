@@ -1,4 +1,4 @@
-# Ayaka Core — Thinking Model Architecture (v0.4 — Phase 3 complete + live migration verified)
+# Ayaka Core — Thinking Model Architecture (v0.5 — all output bodies complete)
 
 > This file documents the architecture of the "Ayaka Core" thinking model.
 > Confirmed decisions are marked ✅ in section 6.
@@ -35,7 +35,7 @@ A single **thinking core** that fully embodies Kamisato Ayaka (Genshin Impact):
 |---|---|---|
 | Phase 1 — Core AI & Data Collection | Ollama + Qwen2.5 (7b PC / 1.5b Pi 4), pandas dataset, Genshin Wiki voice-line scraping | core pipeline done (memory, persona RAG, trilingual); wiki scraping into `data/lore/` pending |
 | Phase 2 — Internal Hub & Voice | FastAPI API hub, uvicorn, sounddevice mic, Vosk offline STT | ✅ done (REST + WS hub, TTS, STT, avatar window) |
-| Phase 3 — Tool ecosystem via MCP/API | voice, video, vtuber, text, gaming, computer-use outputs as pluggable bodies | **done** — MCP server (17 tools), VTube Studio body, game/computer-use tools; video body pending |
+| Phase 3 — Tool ecosystem via MCP/API | voice, video, vtuber, text, gaming, computer-use outputs as pluggable bodies | **done** — MCP server (17 tools), VTube Studio, video, game, computer-use bodies |
 | Phase 4 — Online→Local migration + long-term memory hardening | swap online model for local, memory consolidation, full test harness in `testing-ayaka` | **done & live-verified**: online (gemini-3.8-flash) → local (ollama qwen2.5) flip with memory persistence; 29 unit tests + 24 e2e checks + 6 live checks |
 
 ---
@@ -97,7 +97,7 @@ The core never renders output itself. It emits `ExpressionEvent`s onto an intern
 | Voice (STT) | sounddevice + faster-whisper/vosk → PerceptionEvent | ✅ done |
 | Avatar (video v1) | event bus → Tkinter window (mood theme, subtitles, input) | ✅ done; VTube Studio also available |
 | Vtuber | event bus → VTube Studio WebSocket API (lipsync, mood hotkeys) | ✅ done — `VTubeStudioBody`, opt-in via `vtuber_enabled` |
-| Video | MCP/HTTP | planned — generated clips, reaction images |
+| Video | event bus → Pillow/imageio mp4 clips (`VideoBody`, opt-in `video_enabled`) | ✅ done — speech events render to subtitled animated clips |
 | Gaming | tools layer + MCP (`game.status/press/click/screenshot`) | ✅ done — live-verified on Windows |
 | Computer use | tools layer + MCP (`computer.status/app/type/key/click/clipboard/screenshot`) | ✅ done — live-verified on Windows |
 

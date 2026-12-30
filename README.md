@@ -93,7 +93,7 @@ Migrating online → local later is just `set AYAKA_PROVIDER=ollama`.
 ## Testing
 
 ```bash
-python -m pytest tests/ -q                          # 29 unit/pipeline tests
+python -m pytest tests/ -q                          # 31 unit/pipeline tests
 cd ../testing-ayaka
 python ayaka_flow_test.py                           # 9-check hub/memory flow
 python ayaka_mcp_test.py                            # 9-check MCP + vtuber flow
@@ -106,8 +106,8 @@ python ayaka_live_migration_test.py                 # 6-check live online->local
   scraping still to run into `data/lore/`
 - Phase 2 (hub + voice): **done** — FastAPI hub, TTS, STT, avatar
 - Phase 3 (tool ecosystem via MCP): **done** — MCP server with 17 tools,
-  VTube Studio vtuber body, gaming + computer-use tools (Ayaka calls
-  them herself while thinking); a video body is the remaining item
+  VTube Studio vtuber body, video body, gaming + computer-use tools
+  (Ayaka calls them herself while thinking)
 - Phase 4 (local migration): **done & live-verified** — online
   (gemini-3.8-flash) → local (ollama qwen2.5) with memory persistence;
   run `python ayaka_live_migration_test.py` in testing-ayaka to re-verify

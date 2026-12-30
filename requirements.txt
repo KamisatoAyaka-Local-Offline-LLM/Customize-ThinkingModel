@@ -19,6 +19,11 @@ numpy                  # Audio energy analysis
 faster-whisper         # Local STT (recommended)
 vosk                   # Local STT (roadmap Phase 2 choice)
 
+# --- Video body (mp4 clip rendering) ---
+imageio
+imageio-ffmpeg
+Pillow
+
 # --- Memory embeddings (optional, better recall) ---
 fastembed              # Local ONNX embeddings
 
