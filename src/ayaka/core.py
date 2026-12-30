@@ -152,8 +152,13 @@ class AyakaCore:
         # bodies subscribe to these and render as available
         speech = await self._emit("speech", text, channel=perception.source, event=perception)
         speech.metadata["lang"] = detect_language(text)
-        await self._emit("expression", {"derived_from": text, "mood": self.persona.mood.to_dict()},
-                         channel=perception.source, event=perception)
+        mood = self.persona.mood.to_dict()
+        expression = await self._emit(
+            "expression", {"derived_from": text, "mood": mood},
+            channel=perception.source, event=perception,
+        )
+        # bodies (avatar, vtuber) read the mood from metadata
+        expression.metadata["mood"] = mood
         return primary
 
     async def _emit(self, kind: str, content, channel: str = "default",
