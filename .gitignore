@@ -12,3 +12,4 @@ __pycache__/
 
 # VTube Studio auth token (runtime state)
 data/vts_auth_token.txt
+data/
