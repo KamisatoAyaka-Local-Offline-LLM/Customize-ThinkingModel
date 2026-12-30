@@ -24,9 +24,9 @@ from ..events import ExpressionEvent
 log = logging.getLogger(__name__)
 
 VOICE_BY_LANG = {
-    "zh": "zh-CN-xiaoyi",       # graceful female, fits Ayaka's register
-    "ja": "ja-JP-Nanami",
-    "en": "en-US-Aria",
+    "zh": "zh-CN-XiaoyiNeural",   # graceful female, fits Ayaka's register
+    "ja": "ja-JP-NanamiNeural",
+    "en": "en-US-AriaNeural",
 }
 
 # strip markdown/asterisk actions that TTS should not read aloud

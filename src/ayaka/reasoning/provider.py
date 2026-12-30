@@ -155,6 +155,7 @@ class OnlineProvider(LLMProvider):
         content_parts: List[str] = []
         # tool call assembly: index -> {id, name, arguments}
         pending_calls: Dict[int, dict] = {}
+        pending_complete: List[dict] = []  # whole calls as Gemini streams them
         native_message: Optional[dict] = None
         finish_reason = None
 
@@ -171,21 +172,65 @@ class OnlineProvider(LLMProvider):
                     content_parts.append(delta.content)
                     yield LLMStreamChunk(text=delta.content)
                 for tc in (delta.tool_calls or []):
-                    entry = pending_calls.setdefault(tc.index, {"id": "", "name": "", "arguments": ""})
+                    fn_args = (tc.function.arguments or "") if tc.function else ""
+                    fn_name = (tc.function.name or "") if tc.function else ""
+                    # Gemini-style: each delta carries a complete tool call
+                    # (index=None, own id, full JSON arguments). OpenAI-style
+                    # fragments (index set, partial arguments) accumulate.
+                    complete = (
+                        tc.index is None and tc.id and fn_args
+                        and fn_args.rstrip().endswith("}")
+                    )
+                    if complete:
+                        entry = {"id": tc.id, "name": fn_name,
+                                 "arguments": fn_args, "extra": {},
+                                 "complete": True}
+                        try:
+                            dumped = tc.model_dump(exclude_none=True)
+                            if dumped.get("extra_content"):
+                                entry["extra"] = dumped["extra_content"]
+                        except Exception:
+                            pass
+                        pending_complete.append(entry)
+                        continue
+                    entry = pending_calls.setdefault(
+                        tc.index, {"id": "", "name": "", "arguments": "", "extra": {}})
                     if tc.id:
                         entry["id"] = tc.id
-                    if tc.function and tc.function.name:
-                        entry["name"] += tc.function.name
-                    if tc.function and tc.function.arguments:
-                        entry["arguments"] += tc.function.arguments
+                    if fn_name:
+                        entry["name"] += fn_name
+                    if fn_args:
+                        entry["arguments"] += fn_args
+                    # preserve provider extras (Gemini's thought_signature
+                    # must round-trip verbatim or the next round 400s)
+                    try:
+                        dumped = tc.model_dump(exclude_none=True)
+                        if dumped.get("extra_content"):
+                            entry["extra"] = dumped["extra_content"]
+                    except Exception:
+                        pass
         except Exception as exc:
             self._last_error = f"{type(exc).__name__}: {exc}"
             log.error("online stream interrupted: %s", self._last_error)
             yield LLMResponse()
             return
 
-        # assemble the final response
+        # assemble the final response: complete calls first (Gemini),
+        # then accumulated fragments (OpenAI-style). Signatures must stay
+        # under the extra_content.google wrapper — inlining them 400s.
         tool_calls: List[ToolCall] = []
+        native_calls: List[dict] = []
+        for entry in pending_complete:
+            try:
+                args = json.loads(entry["arguments"] or "{}")
+            except json.JSONDecodeError:
+                args = {"_raw": entry["arguments"]}
+            tool_calls.append(ToolCall(id=entry["id"], name=entry["name"], arguments=args))
+            native = {"id": entry["id"], "type": "function",
+                      "function": {"name": entry["name"], "arguments": entry["arguments"]}}
+            if entry.get("extra"):
+                native["extra_content"] = entry["extra"]
+            native_calls.append(native)
         for idx in sorted(pending_calls):
             entry = pending_calls[idx]
             try:
@@ -193,15 +238,17 @@ class OnlineProvider(LLMProvider):
             except json.JSONDecodeError:
                 args = {"_raw": entry["arguments"]}
             tool_calls.append(ToolCall(id=entry["id"], name=entry["name"], arguments=args))
+            native = {"id": entry["id"], "type": "function",
+                      "function": {"name": entry["name"], "arguments": entry["arguments"]}}
+            if entry.get("extra"):
+                native["extra_content"] = entry["extra"]
+            native_calls.append(native)
         resp = LLMResponse(content="".join(content_parts), tool_calls=tool_calls, raw=None)
-        if tool_calls:
+        if native_calls:
             # native-style message shim so thought-signature round-trips
             # work for streamed tool calls too
-            resp.raw = _StreamedRawMessage(content=resp.content, tool_calls=[
-                {"id": tc.id, "type": "function",
-                 "function": {"name": tc.name, "arguments": json.dumps(tc.arguments, ensure_ascii=False)}}
-                for tc in tool_calls
-            ], finish_reason=finish_reason)
+            resp.raw = _StreamedRawMessage(content=resp.content, tool_calls=native_calls,
+                                           finish_reason=finish_reason)
         yield resp
 
 
