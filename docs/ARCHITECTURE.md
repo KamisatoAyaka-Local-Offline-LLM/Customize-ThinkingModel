@@ -1,4 +1,4 @@
-# Ayaka Core — Thinking Model Architecture (v0.3 — Phase 3 MCP layer landed)
+# Ayaka Core — Thinking Model Architecture (v0.4 — Phase 3 complete + live migration verified)
 
 > This file documents the architecture of the "Ayaka Core" thinking model.
 > Confirmed decisions are marked ✅ in section 6.
@@ -35,8 +35,8 @@ A single **thinking core** that fully embodies Kamisato Ayaka (Genshin Impact):
 |---|---|---|
 | Phase 1 — Core AI & Data Collection | Ollama + Qwen2.5 (7b PC / 1.5b Pi 4), pandas dataset, Genshin Wiki voice-line scraping | core pipeline done (memory, persona RAG, trilingual); wiki scraping into `data/lore/` pending |
 | Phase 2 — Internal Hub & Voice | FastAPI API hub, uvicorn, sounddevice mic, Vosk offline STT | ✅ done (REST + WS hub, TTS, STT, avatar window) |
-| Phase 3 — Tool ecosystem via MCP/API | voice, video, vtuber, text, gaming, computer-use outputs as pluggable bodies | **MCP server + VTube Studio vtuber body done**; video/gaming/computer-use bodies + core-as-MCP-client pending |
-| Phase 4 — Online→Local migration + long-term memory hardening | swap online model for local, memory consolidation, full test harness in `testing-ayaka` | provider abstraction done & test-covered; consolidation done; harnesses: 26 unit tests + 18 e2e checks |
+| Phase 3 — Tool ecosystem via MCP/API | voice, video, vtuber, text, gaming, computer-use outputs as pluggable bodies | **done** — MCP server (17 tools), VTube Studio body, game/computer-use tools; video body pending |
+| Phase 4 — Online→Local migration + long-term memory hardening | swap online model for local, memory consolidation, full test harness in `testing-ayaka` | **done & live-verified**: online (gemini-3.8-flash) → local (ollama qwen2.5) flip with memory persistence; 29 unit tests + 24 e2e checks + 6 live checks |
 
 ---
 
@@ -98,12 +98,12 @@ The core never renders output itself. It emits `ExpressionEvent`s onto an intern
 | Avatar (video v1) | event bus → Tkinter window (mood theme, subtitles, input) | ✅ done; VTube Studio also available |
 | Vtuber | event bus → VTube Studio WebSocket API (lipsync, mood hotkeys) | ✅ done — `VTubeStudioBody`, opt-in via `vtuber_enabled` |
 | Video | MCP/HTTP | planned — generated clips, reaction images |
-| Gaming | MCP tools | planned — read game state, send actions |
-| Computer use | MCP tools | planned — desktop automation |
+| Gaming | tools layer + MCP (`game.status/press/click/screenshot`) | ✅ done — live-verified on Windows |
+| Computer use | tools layer + MCP (`computer.status/app/type/key/click/clipboard/screenshot`) | ✅ done — live-verified on Windows |
 
 Two directions:
 - **Core as MCP server (✅ done):** `python -m ayaka.mcp.server` exposes `ayaka.chat`, `ayaka.remember`, `ayaka.recall`, `ayaka.set_fact`, `ayaka.health`, `ayaka.consolidate` over stdio — external MCP clients drive Ayaka through the full pipeline (memory, persona RAG, mood).
-- **Core as MCP client (planned):** she can *call* external tools (look things up, play music, control the PC) as part of thinking.
+- **Core as tool user (✅ done):** the reasoning loop offers game./computer. tools to the LLM alongside memory tools — a live Gemini run had Ayaka call `game.status` mid-conversation and report the window list in character. (MCP-client transport for remote tool servers is the remaining variant.)
 
 This dual MCP + REST/WS design keeps the Phase 2 FastAPI hub from the repo roadmap intact as the primary real-time channel, with MCP as the tool ecosystem.
 

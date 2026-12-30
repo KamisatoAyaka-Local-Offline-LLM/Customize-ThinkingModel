@@ -44,7 +44,8 @@ args:    -m ayaka.mcp.server
 
 Tools exposed: `ayaka.chat`, `ayaka.remember`, `ayaka.recall`,
 `ayaka.set_fact`, `ayaka.health`, `ayaka.consolidate` — all running
-the full pipeline (memory, persona RAG, mood).
+the full pipeline (memory, persona RAG, mood) — plus the gaming and
+computer-use capabilities (`game.*`, `computer.*`), 17 tools total.
 
 ### Using an online model first
 
@@ -75,6 +76,9 @@ Migrating online → local later is just `set AYAKA_PROVIDER=ollama`.
   event any tool can subscribe to
 - **MCP server** — external tools drive Ayaka over the Model Context
   Protocol (`python -m ayaka.mcp.server`)
+- **Gaming + computer use** — Ayaka can check game windows, press keys,
+  click, read/write the clipboard, and take screenshots while thinking;
+  the same capabilities are exposed over MCP
 
 ## Hub API
 
@@ -89,10 +93,11 @@ Migrating online → local later is just `set AYAKA_PROVIDER=ollama`.
 ## Testing
 
 ```bash
-python -m pytest tests/ -q                          # 26 unit/pipeline tests
+python -m pytest tests/ -q                          # 29 unit/pipeline tests
 cd ../testing-ayaka
 python ayaka_flow_test.py                           # 9-check hub/memory flow
 python ayaka_mcp_test.py                            # 9-check MCP + vtuber flow
+python ayaka_live_migration_test.py                 # 6-check live online->local migration
 ```
 
 ## Status
@@ -100,8 +105,9 @@ python ayaka_mcp_test.py                            # 9-check MCP + vtuber flow
 - Phase 1 (core AI + data): **core pipeline done**; wiki voice-line
   scraping still to run into `data/lore/`
 - Phase 2 (hub + voice): **done** — FastAPI hub, TTS, STT, avatar
-- Phase 3 (tool ecosystem via MCP): **MCP server + VTube Studio vtuber
-  body done**; video/gaming/computer-use bodies and core-as-MCP-client
-  are next
-- Phase 4 (local migration hardening): provider abstraction done and
-  exercised daily by tests
+- Phase 3 (tool ecosystem via MCP): **done** — MCP server with 17 tools,
+  VTube Studio vtuber body, gaming + computer-use tools (Ayaka calls
+  them herself while thinking); a video body is the remaining item
+- Phase 4 (local migration): **done & live-verified** — online
+  (gemini-3.8-flash) → local (ollama qwen2.5) with memory persistence;
+  run `python ayaka_live_migration_test.py` in testing-ayaka to re-verify
