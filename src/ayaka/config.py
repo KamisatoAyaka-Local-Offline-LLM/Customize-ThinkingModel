@@ -45,6 +45,8 @@ class Config:
     stt_engine: str = "auto"      # "auto" | "vosk" | "whisper" | "none"
     avatar_enabled: bool = True   # video/avatar body (Tkinter live2d-lite)
     avatar_style: str = "auto"
+    vtuber_enabled: bool = False  # VTube Studio body (ws://127.0.0.1:8001)
+    vtuber_url: str = "ws://127.0.0.1:8001"
 
     # --- hub ---
     hub_host: str = "127.0.0.1"

@@ -8,4 +8,7 @@ __pycache__/
 *.mp3
 
 # Ignore the models if you ever download GGUF files directly
-*.gguf
+*.ggufdata/vts_auth_token.txt
+
+# VTube Studio auth token (runtime state)
+data/vts_auth_token.txt

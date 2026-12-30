@@ -51,8 +51,11 @@ async def run_mode(mode: str) -> None:
 
     if mode == "full":
         # avatar window with input routing replaces the terminal
-        avatar_bodies = attach_default_bodies(core, enable_tts=config.tts_enabled,
-                                              enable_avatar=config.avatar_enabled)
+        avatar_bodies = attach_default_bodies(
+            core, enable_tts=config.tts_enabled,
+            enable_avatar=config.avatar_enabled,
+            enable_vtuber=config.vtuber_enabled,
+        )
         from .gateways.hub_api import create_app
 
         import uvicorn
